@@ -1,17 +1,29 @@
 const $ = (id) => document.getElementById(id);
 const app = $('app'), song = document.querySelector('.song'), SR = 48000, MAX_MIN = 15;
-let WORKER_URL; // one worker at a time, so a long queue never takes over the computer
+const SYNTHS = false; let WORKER_URL, SPLIT_URL; // one worker at a time, so a long queue never takes over the computer
 const songs = []; let cur = null, ctx = null, live = null, version = 1, working = false, next = 1;
 
 const worker = () => new Worker(WORKER_URL ??= URL.createObjectURL(new Blob([WORKER_SRC], { type: 'text/javascript' })));
 /** Run one job in its own worker; memory is freed the moment it ends. */
-function job(msg, onProgress) {
+function job(msg, onProgress, w = worker()) {
   return new Promise((ok, no) => {
-    const w = worker(), end = (f, v) => { w.terminate(); f(v); };
+    const end = (f, v) => { w.terminate(); f(v); };
     w.onmessage = ({ data: d }) => (d.type === 'progress' ? onProgress?.(d.v) : d.type === 'error' ? end(no, new Error(d.message)) : end(ok, d));
     w.onerror = (e) => end(no, new Error(e.message || 'The engine stopped'));
     w.postMessage(msg);
   });
+}
+const PHONE = navigator.userAgentData?.mobile ?? /Android|iPhone|iPad|Mobile/.test(navigator.userAgent);
+/** Voice step: the song with a more natural voice. Anything that goes wrong here only skips this step. */
+async function voiced(s) {
+  if (s.base) return s.base; if (s.voice === 'cannot' || s.voice === 'skipped') return s.orig;
+  let w, alarm, quit; const gone = new Promise((_, no) => { quit = no; }), alive = () => { clearTimeout(alarm); alarm = setTimeout(() => quit(new Error('stopped answering')), 120000); };
+  try {
+    if (PHONE || !navigator.gpu || navigator.connection?.saveData) throw new Error('needs a computer with a graphics card');
+    w = new Worker(SPLIT_URL ??= URL.createObjectURL(new Blob([SPLIT_SRC], { type: 'text/javascript' }))); alive(); s.v = { s: 'voice', p: 0 }; s.skip = () => quit(new Error('skip')); if (s === cur) { status(); draw(); }
+    const d = await Promise.race([gone, job({ l: s.orig.l, r: s.orig.r, synths: SYNTHS }, (v) => { alive(); s.v = v; if (s === cur) { status(); draw(); } }, w)]);
+    s.voice = d.voice ? 'done' : 'none'; return (s.base = { l: d.l, r: d.r, voice: d.voice });
+  } catch (e) { s.voice = e.message === 'skip' ? 'skipped' : e.message.startsWith('offline:') ? 'offline' : 'cannot'; console.info('voice step skipped:', e.message); return s.orig; } finally { clearTimeout(alarm); w?.terminate(); s.v = s.skip = null; }
 }
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -39,7 +51,7 @@ async function wakeResult(s) {
   }
 }
 async function wake(s) { await wakeResult(s); if (!s.orig) await (s.opening ??= decode(s).finally(() => { s.opening = null; })); }
-function rest(s) { if (s !== cur && s.state !== 'busy') s.orig = s.out = s.bufs = null; }
+function rest(s) { if (s !== cur && s.state !== 'busy') s.orig = s.out = s.bufs = s.base = null; }
 async function run() {
   if (working) return; working = true;
   for (let s; (s = songs.find((x) => x.state === 'wait'));) {
@@ -47,7 +59,8 @@ async function run() {
     try {
       await wake(s);
       paint(s);
-      const d = await job({ type: 'fix', l: s.orig.l, r: s.orig.r, loud: s.loud }, (v) => { s.p = v; if (s === cur) { status(); draw(); } });
+      s.out = s.bufs = null; const fix = (b) => job({ type: 'fix', l: b.l, r: b.r, voice: b.voice, from: b === s.orig ? null : s.orig, loud: s.loud }, (v) => { s.p = v; if (s === cur) { status(); draw(); } });
+      const base = await voiced(s), d = await fix(base).catch((e) => { if (base === s.orig) throw e; s.base = null; s.voice = 'cannot'; return fix(s.orig); }); // not enough memory for the voice: the song still gets fixed
       s.out = { l: d.l, r: d.r }; s.shape2 = shape(d.l, d.r); s.info = d.info; s.bufs = s.mp3 = s.wav = null; await encode(s, 'wav'); s.state = 'ready';
     } catch (e) { s.state = 'failed'; s.error = /memory|allocation/i.test(e.message) ? 'This device ran out of memory. Close other tabs or try a shorter song.' : e.message; }
     rest(s); paint(s);
@@ -73,7 +86,7 @@ function paint(s) {
   tabs(); if (s !== cur) return;
   song.classList.toggle('busy', s.state === 'wait' || s.state === 'busy'); song.classList.toggle('failed', s.state === 'failed'); for (const k of ['mp3', 'wav']) button(s, k);
   $('name').textContent = s.name; $('len').textContent = clock(s.sec || 0); $('loud').checked = s.loud; $('error').hidden = !s.error; $('error').textContent = s.error || '';
-  $('did').replaceChildren(...(s.info ? changes(s.info) : []).map((t) => { const li = document.createElement('li'); li.textContent = t; return li; }));
+  $('did').replaceChildren(...(s.info ? changes(s.info, s.voice) : []).map((t) => { const li = document.createElement('li'); li.textContent = t; return li; }));
   $('controls').inert = $('volbox').inert = $('save').inert = s.state !== 'ready'; $('wave').tabIndex = s.state === 'ready' ? 0 : -1;
   status(); seekTo(0); draw();
 }
@@ -84,12 +97,14 @@ function tabs() {
 }
 function status() {
   const s = cur, say = s.state === 'wait' ? 'Waiting for the song before it' : s.state === 'failed' ? 'Not fixed' : s.state === 'ready' ? 'Fixed. Press play and flip the switch.'
-    : !s.orig ? 'Opening the song' : `${s.p < 0.35 ? 'Taking out the metallic ring' : s.p < 0.65 ? 'Clearing the air off the voice and synths' : s.p < 0.68 ? 'Opening the stereo' : s.p < 0.9 ? 'Filling in the thin spots' : 'Mastering'}, ${Math.floor(s.p * 100)}%`;
-  if ($('status').textContent !== say) $('status').textContent = say;
+    : !s.orig ? 'Opening the song' : s.v?.s === 'get' ? `Getting the voice tool, only this first time (155 MB), ${Math.floor(s.v.p * 100)}%` : s.v ? `Making the voice more natural, ${Math.floor(s.v.p * 100)}%` : `${s.p < 0.35 ? 'Taking out the metallic ring' : s.p < 0.65 ? s.voice === 'done' ? 'Clearing the air off the instruments' : 'Clearing the air off the voice and synths' : s.p < 0.68 ? 'Opening the stereo' : s.p < 0.9 ? 'Filling in the thin spots' : 'Mastering'}, ${Math.floor(s.p * 100)}%`;
+  if ($('status').textContent !== say) $('status').textContent = say; $('skip').hidden = !s.skip;
 }
-function changes(i) {
-  const c = []; c.push(i.ringFound ? `Metallic AI ring found and removed (${i.ring.toFixed(1)} dB above its surroundings)` : 'No metallic ring in this one, so that part was left alone');
-  if (i.airCut) { const a = Math.max(...i.airCut.slice(0, 3)); c.push(a > 1 ? `Airy hiss on the voice and synths turned down by up to ${a.toFixed(0)} dB` : 'No extra air on the voice or synths, so that was left alone'); }
+function changes(i, voice) {
+  const c = []; if (voice === 'done') c.push('Voice made more natural: less hiss, more life between syllables, pitch untouched');
+  if (voice === 'offline') c.push('Voice step skipped: the voice tool could not be downloaded. Go online and drop the song again'); if (voice === 'cannot') c.push('Voice step left out: this device cannot run it. Everything else is done'); if (voice === 'skipped') c.push('Voice step skipped. Drop the song again to include it');
+  c.push(i.ringFound ? `Metallic AI ring found and removed (${i.ring.toFixed(1)} dB above its surroundings)` : 'No metallic ring in this one, so that part was left alone');
+  if (i.airCut) { const a = Math.max(...i.airCut.slice(0, 3)); c.push(a > 1 ? `Airy hiss on the ${voice === 'done' ? 'instruments' : 'voice and synths'} turned down by up to ${a.toFixed(0)} dB` : `No extra air on the ${voice === 'done' ? 'instruments' : 'voice or synths'}, so that was left alone`); }
   if (i.space > -20 || i.widen > 0.4) c.push(i.widthIn < -40 ? 'Mono song given a stereo room, bass kept in the centre' : `Stereo opened from ${i.widthIn.toFixed(0)} to ${i.widthOut.toFixed(0)} dB${i.widthOut > -8.6 ? ', where commercial records sit' : ''}, with the bass kept in the centre`); else c.push('Stereo was already wide enough, bass locked to the centre');
   if (i.dense > 0.2) c.push(`Thin gaps between hits filled by ${i.dense.toFixed(1)} dB on average`);
   if (i.eq?.length) { const at = i.eq.reduce((b, v, k) => (Math.abs(v) > Math.abs(i.eq[b]) ? k : b), 0), v = i.eq[at]; if (Math.abs(v) > 0.5) c.push(`${at < 8 ? 'Bass' : at < 14 ? 'Low mids' : at < 21 ? 'Mids' : 'Highs'} ${v > 0 ? 'lifted' : 'lowered'} ${Math.abs(v).toFixed(1)} dB to sit where real records do`); }
@@ -102,7 +117,7 @@ function draw() {
   g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H);
   const n = Math.floor(W / 6), ready = s.state === 'ready', at = ready ? pos() / s.sec : 0, A = s.shape, B = s.shape2;
   for (let i = 0; i < n; i++) {
-    const u = i / n, k = Math.floor(u * 240), src = ready && version ? B : A, h = Math.max(4, (src ? src[k] ** 0.8 : 0.04) * (H - 8)), fixed = ready ? version === 1 : s.p > u;
+    const u = i / n, k = Math.floor(u * 240), src = ready && version ? B : A, h = Math.max(4, (src ? src[k] ** 0.8 : 0.04) * (H - 8)), fixed = ready ? version === 1 : (s.v ? s.v.p : s.p) > u;
     g.fillStyle = ready ? (u <= at ? (version ? '#27d45f' : '#1c1730') : (version ? '#a3cdb4' : '#a9b7c0')) : fixed ? '#27d45f' : '#b9c7cf';
     g.beginPath(); g.roundRect(i * 6, (H - h) / 2, 4, h, 2); g.fill();
   }
@@ -176,7 +191,7 @@ $('play').onclick = () => (live ? stop() : play());
 $('ab').onclick = (e) => { const b = e.target.closest('button'); if (b) flip(+b.dataset.v); };
 $('ab').onkeydown = (e) => { if (e.key.startsWith('Arrow')) { e.preventDefault(); flip(e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? 0 : 1); $('ab').querySelector('[aria-checked=true]').focus(); } };
 $('vol').oninput = (e) => setVolume(+e.target.value); $('mute').onclick = () => setVolume(volume || 50, !muted && volume > 0); setVolume(volume);
-$('mp3').onclick = () => save('mp3'); $('wav').onclick = () => save('wav');
+$('skip').onclick = () => cur.skip?.(); $('mp3').onclick = () => save('mp3'); $('wav').onclick = () => save('wav');
 $('loud').onchange = (e) => { if (cur.state !== 'ready') return; stop(); cur.loud = e.target.checked; cur.state = 'wait'; paint(cur); run(); };
 const at = (e) => { const b = cv.getBoundingClientRect(); seekTo(Math.max(0, Math.min(1, (e.clientX - b.left) / b.width)) * cur.sec); };
 cv.onpointerdown = (e) => { if (cur.state !== 'ready') return; cv.setPointerCapture(e.pointerId); at(e); cv.onpointermove = at; }; cv.onpointerup = cv.onpointercancel = () => { cv.onpointermove = null; };

@@ -8,6 +8,5 @@
 !/app/
 app/node_modules/
 app/web/
-app/src/voice.js
 app/src-tauri/target/
 app/src-tauri/gen/

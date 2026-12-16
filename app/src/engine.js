@@ -1,7 +1,7 @@
 // unSuno sound engine. Pure JavaScript, no dependencies: the same file runs in the app's worker and in node.
 // Everything works on 48 kHz stereo. Inside, audio is kept as mid (m) and side (s).
 export const SR = 48000;
-export const VERSION = '1.1.0';
+export const VERSION = '1.2.0';
 const TAU = 2 * Math.PI;
 const db = (x) => 20 * Math.log10(x + 1e-12);
 const lin = (d) => Math.pow(10, d / 20);
@@ -50,9 +50,10 @@ export class FFT {
 }
 
 /** Walk overlapping windows. Mid and side travel as one complex signal, so one FFT does both.
- *  look(t, re, im): read only. edit(t, re, im): change the spectrum, the result is added back up. */
-function frames(m, s, N, H, { look, edit, tick }) {
-  const n = m.length, fft = (frames.cache[N] ??= new FFT(N)), w = new Float64Array(N), re = new Float64Array(N), im = new Float64Array(N);
+ *  look(t, re, im): read only. edit(t, re, im): change the spectrum, the result is added back up.
+ *  with: a second mid and side pair, handed to edit as extra spectra. */
+function frames(m, s, N, H, { look, edit, tick, with: pair }) {
+  const n = m.length, fft = (frames.cache[N] ??= new FFT(N)), w = new Float64Array(N), re = new Float64Array(N), im = new Float64Array(N), re2 = pair && new Float64Array(N), im2 = pair && new Float64Array(N);
   for (let i = 0; i < N; i++) w[i] = 0.5 - 0.5 * Math.cos(TAU * i / N);
   let k = 0; for (let i = 0; i < N; i++) k += w[i] * w[i]; k = H / k;
   const T = Math.ceil((n + N) / H), om = edit && new Float32Array(n), os = edit && new Float32Array(n);
@@ -60,9 +61,10 @@ function frames(m, s, N, H, { look, edit, tick }) {
     const a = t * H - N + H;
     for (let i = 0; i < N; i++) { const j = a + i; if (j >= 0 && j < n) { re[i] = m[j] * w[i]; im[i] = s[j] * w[i]; } else { re[i] = 0; im[i] = 0; } }
     fft.fwd(re, im);
+    if (pair) { for (let i = 0; i < N; i++) { const j = a + i, on = j >= 0 && j < n; re2[i] = on ? pair[0][j] * w[i] : 0; im2[i] = on ? pair[1][j] * w[i] : 0; } fft.fwd(re2, im2); }
     if (look) look(t, re, im);
     if (edit) {
-      edit(t, re, im); fft.inv(re, im);
+      edit(t, re, im, re2, im2); fft.inv(re, im);
       for (let i = Math.max(0, -a), e = Math.min(N, n - a); i < e; i++) { om[a + i] += re[i] * w[i] * k; os[a + i] += im[i] * w[i] * k; }
     }
     if (tick && t % 64 === 0) tick(t / T);
@@ -91,8 +93,9 @@ function boxMean(x, size, out = new Float32Array(x.length)) {
 }
 
 // ------------------------------------------------------------------ 1. the metallic ring
-/** AI decoders leave steady tones every 200 Hz. Real recordings have none, so they pass through untouched. */
-export function dering(m, s, info, tick) {
+/** AI decoders leave steady tones every 200 Hz. Real recordings have none, so they pass through untouched.
+ *  voice: the voice alone, if known. It gets exactly the same cuts and comes back as items 3 and 4. */
+export function dering(m, s, info, tick, voice = []) {
   const N = 19200, H = 4800, STEP = 80, T = frameCount(m.length, N, H), K = [];
   for (let k = 5 * STEP; k <= 100 * STEP; k += STEP) K.push(k);
   const ex = [0, 1].map(() => K.map(() => new Float32Array(T))), level = new Float32Array(T);
@@ -109,12 +112,13 @@ export function dering(m, s, info, tick) {
   const total = act.reduce((a, b) => a + b, 0) || 1; let ring = 0, c = 0;
   K.forEach((k, i) => { if (k >= 10 * STEP && k <= 80 * STEP) { let v = 0; for (let t = 0; t < T; t++) v += ex[0][i][t] * act[t]; ring += v / total; c++; } });
   ring /= c; info.ring = ring;
-  if (ring < 0.6) { info.ringFound = false; return [m, s]; }
+  if (ring < 0.6) { info.ringFound = false; return [m, s, ...voice]; }
   info.ringFound = true;
   const cut = ex.map((ch) => ch.map((e) => { const r = boxMean(e.map((v, t) => v * act[t]), 81); return r.map((v, t) => lin(-clamp(v / Math.max(actMean[t], 0.05) * 1.6 - 0.6, 0, 14))); }));
-  return frames(m, s, N, H, { tick: (p) => tick?.(0.5 + p / 2), edit(t, re, im) {
+  const clean = (x, y, from, to) => frames(x, y, N, H, { tick: (p) => tick?.(from + p * (to - from)), edit(t, re, im) {
     for (let i = 0; i < K.length; i++) { const a = cut[0][i][t], b = cut[1][i][t]; scale(re, im, N, K[i] - 1, a, b); scale(re, im, N, K[i], a ** 1.3, b ** 1.3); scale(re, im, N, K[i] + 1, a, b); }
   } });
+  return voice.length ? [...clean(m, s, 0.5, 0.75), ...clean(...voice, 0.75, 1)] : clean(m, s, 0.5, 1);
 }
 
 // ------------------------------------------------------------------ 2. the air
@@ -163,7 +167,8 @@ const EDGES = [20, 100, 250, 700, 2000, 5000, 10000, 20000], HOLD = [0.9, 1, 1, 
 export let TARGET = null;
 export const setTarget = (t) => { TARGET = t; };
 
-export function spectral(m, s, o, info, tick) {
+/** voice: the voice alone, if known. It gets the tone but not the density and fizz steps, which would iron its syllables flat again. */
+export function spectral(m, s, o, info, tick, voice) {
   const N = 2048, H = 512, B = 1024, hz = SR / N, T = frameCount(m.length, N, H);
   const pm = new Float64Array(B), ps = new Float64Array(B), flux = new Float32Array(T), prev = new Float32Array(B), env = EDGES.slice(1).map(() => new Float32Array(T));
   frames(m, s, N, H, { tick: (p) => tick?.(p * 0.35), look(t, re, im) {
@@ -196,7 +201,7 @@ export function spectral(m, s, o, info, tick) {
   for (let k = 1; k < B; k++) { const f = k * hz; let b = 0; while (b < nb - 1 && f > Math.sqrt(EDGES[b + 1] * EDGES[b + 2])) b++; const c0 = Math.sqrt(EDGES[b] * EDGES[b + 1]), c1 = b < nb - 1 ? Math.sqrt(EDGES[b + 1] * EDGES[b + 2]) : c0 * 2; bi[k] = b; at[k] = clamp(Math.log(f / c0) / Math.log(c1 / c0), 0, 1); }
   // fizz between the notes
   const lo = Math.ceil(5000 / hz), hi = Math.floor(14000 / hz), S = new Float32Array(B), g = new Float32Array(B), floor = new Float32Array(B).fill(-200), fast = new Float32Array(B).fill(-200);
-  return frames(m, s, N, H, { tick: (p) => tick?.(0.35 + p * 0.65), edit(t, re, im) {
+  return frames(m, s, N, H, { with: voice, tick: (p) => tick?.(0.35 + p * 0.65), edit(t, re, im, vr, vi) {
     if (o.haze > 0) for (let k = lo; k <= hi; k++) {
       const q = pw(re, im, N, k), L = 10 * Math.log10(q[0] + q[1] + 1e-16); fast[k] += (L - fast[k]) * 0.35;
       floor[k] = L < floor[k] ? floor[k] + (L - floor[k]) * 0.2 : floor[k] + 0.02 + (fast[k] - floor[k]) * 0.004;
@@ -204,7 +209,8 @@ export function spectral(m, s, o, info, tick) {
     }
     for (let k = 1; k < B; k++) {
       const b = bi[k], d = dens[b][t] + (dens[Math.min(nb - 1, b + 1)][t] - dens[b][t]) * at[k], c = k > lo && k < hi ? (S[k - 1] + 2 * S[k] + S[k + 1]) / 4 : 0;
-      const a = gain[k] * lin(d - c); scale(re, im, N, k, a, a * side[k]);
+      const a = gain[k] * lin(d - c), j = N - k; if (!voice) { scale(re, im, N, k, a, a * side[k]); continue; }
+      re[k] -= vr[k]; im[k] -= vi[k]; re[j] -= vr[j]; im[j] -= vi[j]; scale(re, im, N, k, a, a * side[k]); scale(vr, vi, N, k, gain[k], gain[k] * side[k]); re[k] += vr[k]; im[k] += vi[k]; re[j] += vr[j]; im[j] += vi[j];
     }
     im[0] = 0; im[B] = 0; re[B] = 0;
   } });
@@ -273,14 +279,17 @@ export function master(l, r, o, info, tick) {
 
 // ------------------------------------------------------------------ the whole thing
 export const DEFAULTS = { ring: 1, air: 1, space: 1, tone: 0.8, dense: 1, haze: 0.5, loud: -11, budget: 0.04, maxCut: 3, master: 1 };
-/** l, r: Float32Array at 48 kHz. step(name, 0..1) reports progress. Returns {l, r, info}. */
+/** l, r: Float32Array at 48 kHz. step(name, 0..1) reports progress. Returns {l, r, info}.
+ *  opts.voice: [left, right], the finished voice as it already sits in l and r. Air and density then work on the music around it. */
 export function unsuno(l, r, opts = {}, step) {
   const o = { ...DEFAULTS, ...opts }, n = l.length, info = {}; let m = new Float32Array(n), s = new Float32Array(n);
   for (let i = 0; i < n; i++) { const a = Number.isFinite(l[i]) ? l[i] : 0, b = Number.isFinite(r[i]) ? r[i] : 0; m[i] = (a + b) / 2; s[i] = (a - b) / 2; } // broken exports can hold invalid samples
-  if (o.ring) [m, s] = dering(m, s, info, (p) => step?.('ring', p));
-  if (o.air > 0) [m, s] = deair(m, s, o.air, info, (p) => step?.('air', p));
+  let v = o.voice && [new Float32Array(n), new Float32Array(n)]; if (v) for (let i = 0; i < n; i++) { v[0][i] = (o.voice[0][i] + o.voice[1][i]) / 2; v[1][i] = (o.voice[0][i] - o.voice[1][i]) / 2; }
+  const blend = (k) => { if (v) for (let i = 0; i < n; i++) { m[i] += v[0][i] * k; s[i] += v[1][i] * k; } };
+  if (o.ring) { let a, b; [m, s, a, b] = dering(m, s, info, (p) => step?.('ring', p), v); if (v) v = [a, b]; }
+  if (o.air > 0) { if (v) { m = m.slice(); s = s.slice(); } blend(-1); const pow = (x) => x.reduce((p, q) => p + q * q, 0); if (!v || pow(m) + pow(s) > 1e-3 * (pow(v[0]) + pow(v[1]))) [m, s] = deair(m, s, o.air, info, (p) => step?.('air', p)); blend(1); } // a song that is only a voice has no music to clean
   step?.('space', 0); s = room(m, s, o.space, info); step?.('space', 1);
-  [m, s] = spectral(m, s, o, info, (p) => step?.('tone', p));
+  [m, s] = spectral(m, s, o, info, (p) => step?.('tone', p), v);
   let a = new Float32Array(n), b = new Float32Array(n); for (let i = 0; i < n; i++) { a[i] = m[i] + s[i]; b[i] = m[i] - s[i]; }
   if (o.master) [a, b] = master(a, b, o, info, (p) => step?.('master', p));
   const fade = Math.min(n, 240); for (let i = 0; i < fade; i++) { const f = i / fade; a[i] *= f; b[i] *= f; a[n - 1 - i] *= f; b[n - 1 - i] *= f; }

@@ -29,8 +29,8 @@ onmessage = ({ data }) => {
   try {
     if (type === 'fix') {
       let last = -1;
-      const o = unsuno(l, r, data.loud ? { loud: -9.5, budget: 0.15, maxCut: 5 } : {}, (s, p) => { const [a, b] = SPAN[s], v = a + (b - a) * p; if (v - last > 0.004 || v === 1) { last = v; postMessage({ id, type: 'progress', v }); } });
-      o.info.original = loudness(l, r).lufs;
+      const o = unsuno(l, r, { voice: data.voice, ...(data.loud && { loud: -9.5, budget: 0.15, maxCut: 5 }) }, (s, p) => { const [a, b] = SPAN[s], v = a + (b - a) * p; if (v - last > 0.004 || v === 1) { last = v; postMessage({ id, type: 'progress', v }); } });
+      o.info.original = loudness(data.from?.l || l, data.from?.r || r).lufs;
       postMessage({ id, type: 'done', l: o.l, r: o.r, info: o.info }, [o.l.buffer, o.r.buffer]);
     } else if (type === 'wav') { const b = wav24(l, r); postMessage({ id, type: 'file', parts: [b] }, [b]); }
     else if (type === 'mp3') postMessage({ id, type: 'file', parts: mp3(l, r, (v) => postMessage({ id, type: 'progress', v })) });
