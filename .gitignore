@@ -1,0 +1,13 @@
+# only the app and its page are public: everything else stays on this PC
+/*
+!/.gitignore
+!/README.md
+!/LICENSE
+!/.gitattributes
+!/docs/
+!/app/
+app/node_modules/
+app/web/
+app/src/voice.js
+app/src-tauri/target/
+app/src-tauri/gen/

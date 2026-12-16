@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://anomo1.github.io/unsuno/sitemap.xml

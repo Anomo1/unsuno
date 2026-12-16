@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>unSuno</title>
+<meta name="description" content="Drop a Suno song. Get it back cleaner, wider and punchier.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%231c1730'/%3E%3Cpath d='M9 9v8a7 7 0 0 0 14 0V9' fill='none' stroke='%2327d45f' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>/*CSS*/</style>
+</head>
+<body>
+<input id="pick" type="file" accept="audio/*,video/mp4,.mp3,.wav,.m4a,.flac,.ogg,.opus,.aac" multiple hidden>
+<main id="app" data-view="empty">
+  <h1 class="logo"><span class="sr">unSuno</span><span aria-hidden="true"><i>un</i>Suno</span></h1>
+
+  <section class="empty" aria-label="Add songs">
+    <button id="drop" type="button">
+      <svg viewBox="0 0 240 120" aria-hidden="true" id="mark"></svg>
+      <strong>Drop your Suno song here</strong>
+      <span>or click to choose one</span>
+    </button>
+    <p class="note">Nothing is uploaded. The song stays on this device.</p>
+  </section>
+
+  <section class="song" aria-live="polite">
+    <div class="tabs" id="tabs" role="group" aria-label="Songs"></div>
+    <h2 id="name"></h2>
+    <p id="status" role="status"></p>
+    <div class="wave" id="wavebox"><canvas id="wave" role="slider" tabindex="0" aria-label="Position in the song" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></canvas></div>
+    <div class="time"><span id="now">0:00</span><span id="len">0:00</span></div>
+
+    <div class="controls" id="controls">
+      <button id="play" type="button" aria-label="Play" title="Play (space)"><svg viewBox="0 0 32 32" aria-hidden="true"><path id="playicon" d="M10 5.5v21l17-10.5z"/></svg></button>
+      <div class="switch" id="ab" role="radiogroup" aria-label="Which version you hear">
+        <span class="thumb" aria-hidden="true"></span>
+        <button type="button" role="radio" aria-checked="false" data-v="0" title="Left arrow on the switch, or X">Original</button>
+        <button type="button" role="radio" aria-checked="true" data-v="1" title="Right arrow on the switch, or X">unSuno</button>
+      </div>
+    </div>
+    <div class="vol" id="volbox"><button id="mute" type="button" aria-label="Mute" title="Mute (M)"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 12v8h5l7 6V6l-7 6z"/><path id="waves" d="M21 11a7 7 0 0 1 0 10M24.5 7.5a12 12 0 0 1 0 17"/></svg></button><input id="vol" type="range" min="0" max="100" value="80" aria-label="Volume"><output id="volnum" for="vol">80</output></div>
+    <p class="note" id="match">Both play at the same volume, so you compare the sound, not the loudness.</p>
+
+    <div class="save" id="save">
+      <button id="mp3" class="primary" type="button"><span>Save MP3</span></button>
+      <button id="wav" type="button"><span>Save WAV</span></button>
+      <label class="loud"><input type="checkbox" id="loud"><span class="box" aria-hidden="true"></span>Louder master</label>
+    </div>
+    <ul class="did" id="did" aria-label="What changed"></ul>
+    <p class="error" id="error" role="alert" hidden></p>
+    <button class="another" id="another" type="button"><strong>Drop another song here</strong><span>or click to choose one</span></button>
+  </section>
+</main>
+<div id="over" aria-hidden="true"><strong>Let go to fix it</strong></div>
+<script>/*JS*/</script>
+</body>
+</html>
