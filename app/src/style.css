@@ -1,10 +1,20 @@
 /*FONT*/
 :root {
-  --paper: #e3ebef; --sheet: #f4f8fa; --ink: #1c1730; --ink2: #4b4660; --line: #b9c7cf; --go: #27d45f; --bad: #a3123a;
+  color-scheme: light;
+  --paper: #e3ebef; --sheet: #f4f8fa; --ink: #1c1730; --ink2: #4b4660; --line: #b9c7cf; --go: #27d45f; --bad: #a3123a; --on: #1c1730;
+  --soft: #cdd9e0; --soft2: #bccbd3; --tab: #d2dde3; --dash: #8fa1ac; --track: #a9b9c2; --off: #74808c; --jag: #8c98a6; --thumb: #f4f8fa; --ink-hover: #35294f; --fill: #1c173024;
+  --rest: #a9b7c0; --rest2: #a3cdb4;
   --f1: .875rem; --f2: 1rem; --f3: 1.25rem; --f4: 1.9375rem; --f5: clamp(1.9375rem, 1.2rem + 3.2vw, 3rem);
   --s1: 4px; --s2: 8px; --s3: 16px; --s4: 24px; --s5: 32px; --s6: 48px; --s7: 64px;
   --r: 28px; --in: cubic-bezier(.2, .8, .2, 1); --lift: 0 1px 2px #1c173026, 0 10px 28px #1c17301f; --ring: 0 0 0 3px var(--paper), 0 0 0 6px var(--ink);
 }
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --paper: #14101f; --sheet: #211b31; --ink: #eaf0f3; --ink2: #b5b8c9; --line: #453e5c; --bad: #ff8fa6;
+  --soft: #322b47; --soft2: #433a5e; --tab: #2a233d; --dash: #7d769a; --track: #544c6e; --off: #8a84a2; --jag: #7d769a; --thumb: #5d5380; --ink-hover: #fff; --fill: #ffffff2e;
+  --rest: #5f5780; --rest2: #2f6f4c; --lift: 0 1px 2px #0006, 0 10px 28px #0005;
+}
+.still * { transition: none !important } /* the colours change at once, nothing fades */
 * { box-sizing: border-box; margin: 0 }
 [hidden] { display: none !important }
 html { background: var(--paper); color: var(--ink); font: 400 var(--f2)/1.5 Gabarito, "Segoe UI", system-ui, sans-serif; -webkit-text-size-adjust: 100% }
@@ -15,8 +25,12 @@ button:active { transform: scale(.97) }
 :focus-visible { outline: 0; box-shadow: var(--ring) }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 main { width: min(100%, 760px); margin: 0 auto; padding: var(--s4) var(--s4) max(var(--s5), env(safe-area-inset-bottom)); display: flex; flex-direction: column; min-height: 100svh }
+.top { display: flex; align-items: center; justify-content: space-between }
+#theme { flex: none; width: 44px; height: 44px; margin-right: -8px; border-radius: 50%; display: grid; place-items: center }
+#theme svg { width: 24px; fill: none; stroke: var(--ink); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round }
+[data-theme=dark] .moon, :root:not([data-theme=dark]) .sun { display: none }
 .logo { font-size: var(--f3); font-weight: 600; letter-spacing: -.01em }
-.logo i { font-style: normal; background: var(--go); border-radius: 8px; padding: 1px 6px 3px; margin-right: 2px }
+.logo i { font-style: normal; background: var(--go); color: var(--on); border-radius: 8px; padding: 1px 6px 3px; margin-right: 2px }
 .note { color: var(--ink2); font-size: var(--f1) }
 [data-view=empty] .song, [data-view=song] .empty { display: none }
 
@@ -25,17 +39,18 @@ main { width: min(100%, 760px); margin: 0 auto; padding: var(--s4) var(--s4) max
 #drop strong { font-size: var(--f5); font-weight: 600; line-height: 1.12; letter-spacing: -.02em; max-width: 12ch; text-wrap: balance }
 #drop > span { font-size: var(--f3); color: var(--ink2) }
 #drop svg { width: min(260px, 62%); margin-bottom: var(--s4); overflow: visible }
-#drop rect { transform-box: fill-box; transform-origin: center; transition: transform .28s var(--in), fill .2s }
+#drop rect { fill: var(--ink); transform-box: fill-box; transform-origin: center; transition: transform .28s var(--in), fill .2s }
+#drop .j { fill: var(--jag) }
 
 .song { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: var(--s5) 0 }
 .tabs { display: flex; gap: var(--s2); overflow-x: auto; padding: 6px; margin: 0 -6px var(--s3) }
 .tabs:empty { display: none }
-.tabs button { flex: none; max-width: 200px; min-height: 44px; padding: 0 var(--s3); border-radius: 22px; background: #d2dde3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.tabs button { flex: none; max-width: 200px; min-height: 44px; padding: 0 var(--s3); border-radius: 22px; background: var(--tab); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .tabs [aria-pressed=true] { background: var(--ink); color: var(--sheet) }
 h2 { font-size: var(--f4); line-height: 1.15; font-weight: 600; letter-spacing: -.02em; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
 #status { color: var(--ink2); min-height: 1.5em; margin-top: var(--s1); font-variant-numeric: tabular-nums }
 .skip { height: 0 } /* sits where the player appears later, so nothing jumps */
-#skip { min-height: 44px; padding: 0 var(--s3); margin-top: var(--s4); border-radius: 22px; background: #cdd9e0; font-weight: 600 }
+#skip { min-height: 44px; padding: 0 var(--s3); margin-top: var(--s4); border-radius: 22px; background: var(--soft); font-weight: 600 }
 .wave { margin-top: var(--s4); height: 168px }
 canvas { width: 100%; height: 100%; display: block; border-radius: 16px; touch-action: none; cursor: pointer }
 .busy canvas { cursor: default }
@@ -43,44 +58,45 @@ canvas { width: 100%; height: 100%; display: block; border-radius: 16px; touch-a
 .controls { display: flex; align-items: center; gap: var(--s3); margin: var(--s4) 0 var(--s2) }
 #play { flex: none; width: 72px; height: 72px; border-radius: 50%; background: var(--ink); display: grid; place-items: center }
 #play svg { width: 32px; fill: var(--sheet) }
-.switch { position: relative; flex: 1; display: grid; grid-template-columns: 1fr 1fr; height: 72px; padding: 6px; border-radius: 36px; background: #cdd9e0 }
+.switch { position: relative; flex: 1; display: grid; grid-template-columns: 1fr 1fr; height: 72px; padding: 6px; border-radius: 36px; background: var(--soft) }
 .switch button { position: relative; border-radius: 30px; font-size: var(--f3); font-weight: 600; color: var(--ink2) }
 .switch [aria-checked=true] { color: var(--ink) }
-.thumb { position: absolute; inset: 6px 50% 6px 6px; border-radius: 30px; background: var(--sheet); box-shadow: 0 1px 2px #1c173033, 0 4px 12px #1c17301f; transition: transform .24s var(--in), background-color .2s }
+.thumb { position: absolute; inset: 6px 50% 6px 6px; border-radius: 30px; background: var(--thumb); box-shadow: 0 1px 2px #1c173033, 0 4px 12px #1c17301f; transition: transform .24s var(--in), background-color .2s }
+.switch[data-v="1"] [aria-checked=true] { color: var(--on) }
 .switch[data-v="1"] .thumb { transform: translateX(100%); background: var(--go) }
 .save { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin-top: var(--s5) }
-.save button { min-height: 56px; min-width: 148px; padding: 0 var(--s4); border-radius: 28px; font-weight: 600; background: #cdd9e0; position: relative; overflow: hidden }
+.save button { min-height: 56px; min-width: 148px; padding: 0 var(--s4); border-radius: 28px; font-weight: 600; background: var(--soft); position: relative; overflow: hidden }
 .save button span { position: relative }
-.save button::before { content: ""; position: absolute; inset: 0; background: #1c173024; transform: scaleX(var(--p, 0)); transform-origin: left }
-.save .primary { background: var(--go); font-size: var(--f3); min-width: 180px }
+.save button::before { content: ""; position: absolute; inset: 0; background: var(--fill); transform: scaleX(var(--p, 0)); transform-origin: left }
+.save .primary { --fill: #1c173024; background: var(--go); color: var(--on); font-size: var(--f3); min-width: 180px }
 .loud { display: inline-flex; align-items: center; gap: var(--s2); min-height: 44px; cursor: pointer; position: relative }
 .loud input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; cursor: pointer }
-.box { width: 44px; height: 26px; border-radius: 13px; background: #74808c; position: relative; transition: background-color .16s }
+.box { width: 44px; height: 26px; border-radius: 13px; background: var(--off); position: relative; transition: background-color .16s }
 .box::after { content: ""; position: absolute; width: 20px; height: 20px; left: 3px; top: 3px; border-radius: 50%; background: var(--sheet); transition: transform .18s var(--in) }
 input:checked + .box { background: var(--ink) } input:checked + .box::after { transform: translateX(18px) }
 input:focus-visible + .box { box-shadow: var(--ring) }
 .did { list-style: none; padding: 0; margin-top: var(--s5); color: var(--ink2); display: grid; gap: var(--s1) }
 .did li { padding-left: var(--s4); position: relative }
 .did li::before { content: ""; position: absolute; left: 2px; top: .62em; width: 10px; height: 5px; border: solid var(--ink); border-width: 0 0 2.5px 2.5px; transform: rotate(-45deg) }
-.another { margin-top: var(--s5); padding: var(--s4); border-radius: var(--r); background: var(--sheet); border: 2px dashed #8fa1ac; display: grid; gap: 2px; text-align: center }
+.another { margin-top: var(--s5); padding: var(--s4); border-radius: var(--r); background: var(--sheet); border: 2px dashed var(--dash); display: grid; gap: 2px; text-align: center }
 .another strong { font-size: var(--f3); font-weight: 600 } .another span { color: var(--ink2) }
 .vol { display: flex; align-items: center; gap: var(--s2); margin-top: var(--s1) }
 #mute { flex: none; width: 44px; height: 44px; margin-left: 14px; border-radius: 50%; display: grid; place-items: center }
 #mute svg { width: 26px; fill: var(--ink) } #waves { fill: none; stroke: var(--ink); stroke-width: 2.6; stroke-linecap: round } .muted #waves { opacity: 0 }
 #vol { flex: 1; min-width: 0; height: 44px; margin: 0; background: none; appearance: none; cursor: pointer; --v: 80% }
-#vol::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--ink) var(--v), #a9b9c2 var(--v)) }
-#vol::-moz-range-track { height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--ink) var(--v), #a9b9c2 var(--v)) }
+#vol::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--ink) var(--v), var(--track) var(--v)) }
+#vol::-moz-range-track { height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--ink) var(--v), var(--track) var(--v)) }
 #vol::-webkit-slider-thumb { appearance: none; width: 24px; height: 24px; margin-top: -8px; border-radius: 50%; background: var(--ink); border: 3px solid var(--sheet); box-shadow: 0 1px 4px #1c173055 }
 #vol::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--ink); border: 3px solid var(--sheet) }
 #volnum { width: 3ch; text-align: right; font-size: var(--f1); color: var(--ink2); font-variant-numeric: tabular-nums }
 .error { color: var(--bad); margin-top: var(--s4); font-weight: 600 }
 .busy .controls, .busy .vol, .busy .save, .busy #match, .busy .did, .failed .controls, .failed .vol, .failed .save, .failed #match, .failed .wave, .failed .time, .failed .did { visibility: hidden }
 .failed .controls, .failed .vol, .failed .save, .failed #match, .failed .wave, .failed .time, .failed .did { display: none }
-#over { position: fixed; inset: 0; display: grid; place-items: center; background: var(--go); font-size: var(--f5); opacity: 0; visibility: hidden; transition: opacity .14s }
+#over { position: fixed; inset: 0; display: grid; place-items: center; background: var(--go); color: var(--on); font-size: var(--f5); opacity: 0; visibility: hidden; transition: opacity .14s }
 #over strong { font-weight: 600 }
 .dragging #over { opacity: 1; visibility: visible }
 @media (hover: hover) and (pointer: fine) {
-  .another:hover { border-color: var(--ink) } #mute:hover { background: #cdd9e0 } #drop:hover rect { transform: scaleY(1.25); fill: var(--go) } .primary:hover { background: #4be07b } .save button:not(.primary):hover, .tabs [aria-pressed=false]:hover { background: #bccbd3 } #play:hover { background: #35294f } .switch [aria-checked=false]:hover { color: var(--ink) }
+  .another:hover { border-color: var(--ink) } #mute:hover, #theme:hover { background: var(--soft) } #drop:hover rect { transform: scaleY(1.25); fill: var(--go) } .primary:hover { background: #4be07b } .save button:not(.primary):hover, .tabs [aria-pressed=false]:hover { background: var(--soft2) } #play:hover { background: var(--ink-hover) } .switch [aria-checked=false]:hover { color: var(--ink) }
 }
 @media (max-width: 520px) {
   main { padding-inline: var(--s3) } .wave { height: 128px } .save button { flex: 1; min-width: 130px } .loud { width: 100% } .switch button { font-size: var(--f2) } .song { justify-content: flex-start }

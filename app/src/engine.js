@@ -1,7 +1,7 @@
 // unSuno sound engine. Pure JavaScript, no dependencies: the same file runs in the app's worker and in node.
 // Everything works on 48 kHz stereo. Inside, audio is kept as mid (m) and side (s).
 export const SR = 48000;
-export const VERSION = '1.2.0';
+export const VERSION = '1.3.0';
 const TAU = 2 * Math.PI;
 const db = (x) => 20 * Math.log10(x + 1e-12);
 const lin = (d) => Math.pow(10, d / 20);

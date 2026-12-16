@@ -110,7 +110,19 @@ function changes(i, voice) {
   if (i.eq?.length) { const at = i.eq.reduce((b, v, k) => (Math.abs(v) > Math.abs(i.eq[b]) ? k : b), 0), v = i.eq[at]; if (Math.abs(v) > 0.5) c.push(`${at < 8 ? 'Bass' : at < 14 ? 'Low mids' : at < 21 ? 'Mids' : 'Highs'} ${v > 0 ? 'lifted' : 'lowered'} ${Math.abs(v).toFixed(1)} dB to sit where real records do`); }
   c.push(`Mastered to ${i.lufsOut.toFixed(1)} LUFS, peaks safe for Spotify and YouTube`); return c;
 }
-const cv = $('wave'), g = cv.getContext('2d');
+const cv = $('wave'), g = cv.getContext('2d'), C = {};
+/** Light or dark: follows the computer until the button is used, then the choice is remembered. */
+const root = document.documentElement, systemDark = matchMedia('(prefers-color-scheme: dark)');
+function theme(t, keep) {
+  root.classList.add('still'); root.dataset.theme = t; const css = getComputedStyle(root); for (const k of ['go', 'ink', 'line', 'rest', 'rest2']) C[k] = css.getPropertyValue(`--${k}`);
+  const say = t === 'dark' ? 'Light mode' : 'Dark mode'; $('theme').setAttribute('aria-label', say); $('theme').title = say; draw(); requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('still')));
+  if (keep) try { localStorage.setItem('theme', t); } catch {}
+  window.__TAURI__?.window.getCurrentWindow().setTheme(keep || saved() ? t : null).catch((e) => console.info('title bar colour:', e)); // the Windows title bar goes along
+}
+const saved = () => { try { return localStorage.getItem('theme'); } catch { return null; } };
+systemDark.onchange = (e) => { if (!saved()) theme(e.matches ? 'dark' : 'light'); };
+$('theme').onclick = (e) => { if (e.detail) e.currentTarget.blur(); theme(root.dataset.theme === 'dark' ? 'light' : 'dark', true); }; // after a mouse click Space plays the song again
+ theme(root.dataset.theme);
 function draw() {
   const s = cur; if (!s) return; const d = Math.min(2, devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight; if (!W) return;
   if (cv.width !== Math.round(W * d) || cv.height !== Math.round(H * d)) { cv.width = Math.round(W * d); cv.height = Math.round(H * d); }
@@ -118,12 +130,12 @@ function draw() {
   const n = Math.floor(W / 6), ready = s.state === 'ready', at = ready ? pos() / s.sec : 0, A = s.shape, B = s.shape2;
   for (let i = 0; i < n; i++) {
     const u = i / n, k = Math.floor(u * 240), src = ready && version ? B : A, h = Math.max(4, (src ? src[k] ** 0.8 : 0.04) * (H - 8)), fixed = ready ? version === 1 : (s.v ? s.v.p : s.p) > u;
-    g.fillStyle = ready ? (u <= at ? (version ? '#27d45f' : '#1c1730') : (version ? '#a3cdb4' : '#a9b7c0')) : fixed ? '#27d45f' : '#b9c7cf';
+    g.fillStyle = ready ? (u <= at ? (version ? C.go : C.ink) : (version ? C.rest2 : C.rest)) : fixed ? C.go : C.line;
     g.beginPath(); g.roundRect(i * 6, (H - h) / 2, 4, h, 2); g.fill();
   }
 }
 /** The bars on the first screen: jagged on the left, calm on the right. */
-$('mark').innerHTML = Array.from({ length: 20 }, (_, i) => { const a = 18 + 84 * Math.abs(Math.sin(i * 0.62 + 0.5)) * (0.55 + 0.45 * Math.sin(i * 0.31)), h = i < 9 ? a * (i % 2 ? 0.45 : 1.05) : a; return `<rect x="${i * 12}" y="${(60 - h / 2).toFixed(1)}" width="7" height="${h.toFixed(1)}" rx="3.5" fill="${i < 9 ? '#8c98a6' : '#1c1730'}" style="transition-delay:${i * 8}ms"/>`; }).join('');
+$('mark').innerHTML = Array.from({ length: 20 }, (_, i) => { const a = 18 + 84 * Math.abs(Math.sin(i * 0.62 + 0.5)) * (0.55 + 0.45 * Math.sin(i * 0.31)), h = i < 9 ? a * (i % 2 ? 0.45 : 1.05) : a; return `<rect x="${i * 12}" y="${(60 - h / 2).toFixed(1)}" width="7" height="${h.toFixed(1)}" rx="3.5" class="${i < 9 ? 'j' : ''}" style="transition-delay:${i * 8}ms"/>`; }).join('');
 
 // ---------------------------------------------------------------- listening
 let offset = 0, t0 = 0;

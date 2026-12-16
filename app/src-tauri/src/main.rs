@@ -64,6 +64,13 @@ fn main() {
     tauri::Builder::default()
         .manage(Saves::default())
         .invoke_handler(tauri::generate_handler![save_start, save_piece, save_end])
+        .setup(|app| {
+            // a dark computer gets a dark window from the first moment, no white flash
+            if let Some(w) = tauri::Manager::get_webview_window(app, "main") {
+                if matches!(w.theme(), Ok(tauri::Theme::Dark)) { let _ = w.set_background_color(Some(tauri::window::Color(0x14, 0x10, 0x1f, 255))); }
+            }
+            Ok(())
+        })
         .run(tauri::generate_context!())
         .expect("unSuno could not open its window");
 }
